@@ -76,3 +76,22 @@ def test_get_block_html_contains_all_fields():
 def test_get_empty_html():
     html = get_empty_html()
     assert "No Papers Today" in html
+
+
+def test_add_to_zotero_button_rendered():
+    paper = make_sample_paper(score=7.0, tldr="ok", doi="10.48550/arXiv.2026.00001")
+    html = render_email([paper], add_to_zotero_page_url="https://example.github.io/add-to-zotero.html")
+    assert "Add to Zotero" in html
+    assert "https://example.github.io/add-to-zotero.html?doi=10.48550%2FarXiv.2026.00001" in html
+
+
+def test_add_to_zotero_button_absent_without_page_url():
+    paper = make_sample_paper(score=7.0, tldr="ok", doi="10.48550/arXiv.2026.00001")
+    html = render_email([paper])
+    assert "Add to Zotero" not in html
+
+
+def test_add_to_zotero_button_absent_without_doi():
+    paper = make_sample_paper(score=7.0, tldr="ok", doi=None)
+    html = render_email([paper], add_to_zotero_page_url="https://example.github.io/add-to-zotero.html")
+    assert "Add to Zotero" not in html

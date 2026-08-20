@@ -36,6 +36,7 @@
 - AI-generated TL;DR for you to quickly pick up target papers.
 - Affiliations of the paper are resolved and presented.
 - Links of PDF and code implementation (if any) presented in the e-mail.
+- Optional one-click "Add to Zotero" button for each paper in the e-mail.
 - List of papers sorted by relevance with your recent research interest.
 - Fast deployment via fork this repo and set environment variables in the Github Action Page.
 - Support LLM API for generating TL;DR of papers.
@@ -181,6 +182,21 @@ Supported by [uv](https://github.com/astral-sh/uv), this workflow can easily run
 cd zotero-arxiv-daily
 uv run main.py
 ```
+
+### "Add to Zotero" button (optional)
+Each paper in the email can carry an **Add to Zotero** button next to the **PDF** button, which saves the paper into your Zotero library with one click. Emails are static HTML, so the button opens a small helper page ([docs/add-to-zotero.html](docs/add-to-zotero.html)) that fetches the paper's metadata (from the arXiv API or Crossref) and posts it to the Zotero Web API directly from your browser.
+
+To enable it:
+
+1. Host `docs/add-to-zotero.html` somewhere. The easiest way is GitHub Pages on your fork: in your repo go to *Settings → Pages*, set the source to *Deploy from a branch*, and pick your default branch with the `/docs` folder. The page will then be available at `https://<your-username>.github.io/zotero-arxiv-daily/add-to-zotero.html`.
+2. Set `add_to_zotero_page_url` under `email` in `config/custom.yaml` to that URL:
+   ```yaml
+   email:
+     add_to_zotero_page_url: https://<your-username>.github.io/zotero-arxiv-daily/add-to-zotero.html
+   ```
+3. The first time you click the button, the page asks for your Zotero user ID and an API key with **write** access (create one at [zotero.org/settings/security](https://www.zotero.org/settings/security#applications)). They are stored only in your browser's localStorage and sent only to `api.zotero.org`. Note that this is a different key from `ZOTERO_KEY` used by the workflow, which only needs read access; the workflow never sees the write key.
+
+The saved item is created as a `preprint` in your library root and shows up in the Zotero desktop app on the next sync.
 
 ## 🚀 Sync with the latest version
 This project is in active development. You can subscribe this repo via `Watch` so that you can be notified once we publish new release.

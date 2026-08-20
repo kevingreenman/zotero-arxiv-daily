@@ -21,6 +21,7 @@ email:
   smtp_server: ??? # The SMTP server that sends the email. Ask your email provider (Gmail, QQ, Outlook, ...) for its SMTP server. Example: smtp.qq.com
   smtp_port: ??? # The port of SMTP server. Example: 465
   sender_password: ??? # The password of the sender account. Note that it's not necessarily the password for logging in the e-mail client, but the authentication code for SMTP service. Ask your email provider for this. Example: abcdefghijklmn
+  add_to_zotero_page_url: null # URL of a hosted copy of docs/add-to-zotero.html. When set, each paper in the email gets an "Add to Zotero" button that opens this page to save the paper into your Zotero library. Example: https://yourname.github.io/zotero-arxiv-daily/add-to-zotero.html
 
 llm:
   api:

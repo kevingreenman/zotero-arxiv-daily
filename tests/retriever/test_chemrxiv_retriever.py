@@ -130,6 +130,7 @@ def test_chemrxiv_convert_to_paper(config):
     assert paper.abstract == "We study RuO 2 & friends."
     assert paper.url == "https://chemrxiv.org/doi/full/10.26434/chemrxiv.15007618/v1"
     assert paper.pdf_url == "https://chemrxiv.org/doi/pdf/10.26434/chemrxiv.15007618/v1"
+    assert paper.doi == "10.26434/chemrxiv.15007618/v1"
     assert paper.full_text is None
 
 
