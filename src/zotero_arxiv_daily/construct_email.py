@@ -112,7 +112,18 @@ def get_stars(score:float):
         return '<div class="star-wrapper">'+full_star * full_star_num + half_star * half_star_num + '</div>'
 
 
-def render_email(papers:list[Paper], add_to_zotero_page_url:str=None) -> str:
+def format_authors(author_list:list[str], max_authors:int=15) -> str:
+    """Join author names, eliding the middle when there are more than max_authors.
+
+    The truncated form keeps the first max_authors-2 names and the last 2 names.
+    """
+    if max_authors is None or len(author_list) <= max_authors:
+        return ', '.join(author_list)
+    head = max(max_authors - 2, 1)
+    return ', '.join(author_list[:head] + ['...'] + author_list[-2:])
+
+
+def render_email(papers:list[Paper], add_to_zotero_page_url:str=None, max_authors:int=15) -> str:
     parts = []
     if len(papers) == 0 :
         return framework.replace('__CONTENT__', get_empty_html())
@@ -120,12 +131,7 @@ def render_email(papers:list[Paper], add_to_zotero_page_url:str=None) -> str:
     for p in papers:
         #rate = get_stars(p.score)
         rate = round(p.score, 1) if p.score is not None else 'Unknown'
-        author_list = [a for a in p.authors]
-        num_authors = len(author_list)
-        if num_authors <= 5:
-            authors = ', '.join(author_list)
-        else:
-            authors = ', '.join(author_list[:3] + ['...'] + author_list[-2:])
+        authors = format_authors(list(p.authors), max_authors)
         if p.affiliations is not None:
             affiliations = p.affiliations[:5]
             affiliations = ', '.join(affiliations)

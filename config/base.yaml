@@ -22,6 +22,7 @@ email:
   smtp_port: ??? # The port of SMTP server. Example: 465
   sender_password: ??? # The password of the sender account. Note that it's not necessarily the password for logging in the e-mail client, but the authentication code for SMTP service. Ask your email provider for this. Example: abcdefghijklmn
   add_to_zotero_page_url: null # URL of a hosted copy of docs/add-to-zotero.html. When set, each paper in the email gets an "Add to Zotero" button that opens this page to save the paper into your Zotero library. Example: https://yourname.github.io/zotero-arxiv-daily/add-to-zotero.html
+  max_authors: 15 # The maximum number of authors listed for each paper. Longer author lists show the first max_authors-2 names, then "...", then the last 2 names. Set to null to always list every author. Example: 15
 
 llm:
   api:

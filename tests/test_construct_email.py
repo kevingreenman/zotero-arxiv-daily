@@ -1,6 +1,6 @@
 """Tests for zotero_arxiv_daily.construct_email: render_email, get_stars, get_block_html."""
 
-from zotero_arxiv_daily.construct_email import render_email, get_stars, get_block_html, get_empty_html
+from zotero_arxiv_daily.construct_email import render_email, get_stars, get_block_html, get_empty_html, format_authors
 from tests.canned_responses import make_sample_paper
 
 
@@ -18,17 +18,32 @@ def test_render_email_empty_list():
 
 
 def test_render_email_author_truncation():
-    authors = [f"Author {i}" for i in range(10)]
+    authors = [f"Author {i}" for i in range(30)]
     paper = make_sample_paper(authors=authors, score=7.0, tldr="ok")
     html = render_email([paper])
-    assert "Author 0" in html
-    assert "Author 1" in html
-    assert "Author 2" in html
+    # Default limit of 15: first 13 authors, "...", last 2 authors
+    for i in range(13):
+        assert f"Author {i}," in html
     assert "..." in html
-    assert "Author 8" in html
-    assert "Author 9" in html
+    assert "Author 28" in html
+    assert "Author 29" in html
     # Middle authors should be truncated
-    assert "Author 5" not in html
+    assert "Author 13," not in html
+    assert "Author 20" not in html
+
+
+def test_render_email_no_truncation_at_limit():
+    authors = [f"Author {i}" for i in range(15)]
+    paper = make_sample_paper(authors=authors, score=7.0, tldr="ok")
+    html = render_email([paper])
+    assert ", ".join(authors) in html
+
+
+def test_format_authors_custom_limit():
+    authors = [f"A{i}" for i in range(10)]
+    assert format_authors(authors, max_authors=5) == "A0, A1, A2, ..., A8, A9"
+    assert format_authors(authors, max_authors=10) == ", ".join(authors)
+    assert format_authors(authors, max_authors=None) == ", ".join(authors)
 
 
 def test_render_email_affiliation_truncation():
