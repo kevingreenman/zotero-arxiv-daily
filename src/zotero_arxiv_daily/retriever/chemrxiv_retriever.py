@@ -147,5 +147,6 @@ class ChemrxivRetriever(BaseRetriever):
             abstract=abstract,
             url=url,
             pdf_url=pdf_url,
+            doi=doi,
             full_text=full_text,
         )

@@ -8,6 +8,7 @@ import feedparser
 from tqdm import tqdm
 import multiprocessing
 import os
+import re
 from queue import Empty
 from time import sleep
 from typing import Any, Callable, TypeVar
@@ -166,6 +167,7 @@ class ArxivRetriever(BaseRetriever):
             full_text = extract_text_from_html(raw_paper)
         if full_text is None:
             full_text = extract_text_from_pdf(raw_paper)
+        arxiv_id = re.sub(r"v\d+$", "", raw_paper.entry_id.split("/abs/")[-1])
         return Paper(
             source=self.name,
             title=title,
@@ -173,6 +175,7 @@ class ArxivRetriever(BaseRetriever):
             abstract=abstract,
             url=raw_paper.entry_id,
             pdf_url=pdf_url,
+            doi=f"10.48550/arXiv.{arxiv_id}",
             full_text=full_text,
         )
 

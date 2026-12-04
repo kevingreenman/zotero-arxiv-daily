@@ -1,5 +1,6 @@
 """Tests for ArxivRetriever."""
 
+import re
 import time
 from types import SimpleNamespace
 
@@ -61,6 +62,11 @@ def test_arxiv_retriever(config, mock_feedparser, monkeypatch):
 
     assert len(papers) == len(new_entries)
     assert set(p.title for p in papers) == set(e.title for e in new_entries)
+    # DOI drops the version suffix that entry_id keeps
+    assert all(
+        p.doi == "10.48550/arXiv." + re.sub(r"v\d+$", "", p.url.split("/abs/")[-1])
+        for p in papers
+    )
 
 
 def test_run_with_hard_timeout_returns_value():

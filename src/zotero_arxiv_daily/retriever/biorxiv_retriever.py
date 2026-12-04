@@ -62,5 +62,6 @@ class BiorxivRetriever(BaseRetriever):
             abstract=abstract,
             url=pdf_url,
             pdf_url=pdf_url,
+            doi=raw_paper['doi'],
             full_text=full_text
         )

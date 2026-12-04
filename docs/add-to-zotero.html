@@ -1,0 +1,262 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Add to Zotero</title>
+<style>
+  body {
+    font-family: Arial, sans-serif;
+    max-width: 640px;
+    margin: 40px auto;
+    padding: 0 16px;
+    color: #333;
+  }
+  .card {
+    border: 1px solid #ddd;
+    border-radius: 8px;
+    padding: 24px;
+    background-color: #f9f9f9;
+  }
+  h1 { font-size: 22px; margin-top: 0; }
+  label { display: block; font-size: 14px; font-weight: bold; margin: 12px 0 4px; }
+  input {
+    width: 100%;
+    box-sizing: border-box;
+    padding: 8px;
+    font-size: 14px;
+    border: 1px solid #ccc;
+    border-radius: 4px;
+  }
+  button {
+    display: inline-block;
+    font-size: 14px;
+    font-weight: bold;
+    color: #fff;
+    background-color: #5cb85c;
+    padding: 10px 20px;
+    border: none;
+    border-radius: 4px;
+    cursor: pointer;
+    margin-top: 16px;
+  }
+  button:disabled { background-color: #aaa; cursor: not-allowed; }
+  button.secondary { background-color: #777; font-weight: normal; padding: 6px 12px; font-size: 12px; }
+  .status { margin-top: 16px; font-size: 14px; padding: 12px; border-radius: 4px; display: none; }
+  .status.info { display: block; background-color: #e7f1fa; color: #31708f; }
+  .status.success { display: block; background-color: #dff0d8; color: #3c763d; }
+  .status.error { display: block; background-color: #f2dede; color: #a94442; }
+  .doi { font-family: monospace; font-size: 13px; color: #666; word-break: break-all; }
+  .help { font-size: 12px; color: #666; margin: 4px 0 0; }
+  #paper-title { font-size: 16px; font-weight: bold; margin: 8px 0; }
+</style>
+</head>
+<body>
+<div class="card">
+  <h1>Add to Zotero</h1>
+  <div id="paper-title"></div>
+  <div class="doi" id="doi-display"></div>
+
+  <div id="setup" style="display:none">
+    <p class="help" style="font-size:14px">One-time setup: enter your Zotero user ID and an API key with <b>write</b> access. Both are stored only in this browser (localStorage) and sent only to api.zotero.org.</p>
+    <label for="uid">Zotero user ID</label>
+    <input id="uid" type="text" autocomplete="off" placeholder="e.g. 1234567">
+    <p class="help">Shown at <a href="https://www.zotero.org/settings/security#applications" target="_blank" rel="noopener">zotero.org/settings/security</a> ("Your user ID for use in API calls").</p>
+    <label for="key">Zotero API key</label>
+    <input id="key" type="password" autocomplete="off" placeholder="API key with library write access">
+    <p class="help">Create one at the same page with "Allow write access" checked.</p>
+    <button id="save-creds">Save</button>
+  </div>
+
+  <div id="main" style="display:none">
+    <button id="add">Add to Zotero</button>
+    <button id="change-creds" class="secondary" type="button">Change credentials</button>
+  </div>
+
+  <div class="status" id="status"></div>
+</div>
+
+<script>
+"use strict";
+
+var UID_KEY = "zotero_user_id";
+var API_KEY = "zotero_api_key";
+var ARXIV_DOI_PREFIX = /^10\.48550\/arxiv\./i;
+
+function getDoi() {
+  var doi = new URLSearchParams(window.location.search).get("doi") || "";
+  doi = doi.trim();
+  // Basic DOI shape check so arbitrary text is not sent to metadata APIs.
+  return /^10\.\d{4,9}\/\S+$/.test(doi) ? doi : "";
+}
+
+function setStatus(kind, html) {
+  var el = document.getElementById("status");
+  el.className = "status " + kind;
+  el.innerHTML = html;
+}
+
+function escapeHtml(s) {
+  var div = document.createElement("div");
+  div.textContent = s == null ? "" : String(s);
+  return div.innerHTML;
+}
+
+function splitName(fullName) {
+  var parts = fullName.trim().split(/\s+/);
+  if (parts.length === 1) return { creatorType: "author", lastName: parts[0], firstName: "" };
+  return {
+    creatorType: "author",
+    firstName: parts.slice(0, -1).join(" "),
+    lastName: parts[parts.length - 1],
+  };
+}
+
+function stripJats(text) {
+  var div = document.createElement("div");
+  div.innerHTML = (text || "").replace(/<\/?jats:[^>]*>/g, " ");
+  return div.textContent.replace(/\s+/g, " ").trim();
+}
+
+async function fetchArxivMetadata(doi) {
+  var arxivId = doi.replace(ARXIV_DOI_PREFIX, "");
+  var resp = await fetch("https://export.arxiv.org/api/query?id_list=" + encodeURIComponent(arxivId));
+  if (!resp.ok) throw new Error("arXiv API returned HTTP " + resp.status);
+  var xml = new DOMParser().parseFromString(await resp.text(), "application/xml");
+  var entry = xml.querySelector("entry");
+  var title = entry && entry.querySelector("title") ? entry.querySelector("title").textContent.replace(/\s+/g, " ").trim() : "";
+  if (!entry || !title || title === "Error") {
+    throw new Error("arXiv ID " + arxivId + " not found");
+  }
+  var authors = Array.prototype.map.call(entry.querySelectorAll("author > name"), function (n) {
+    return splitName(n.textContent);
+  });
+  var summary = entry.querySelector("summary");
+  var published = entry.querySelector("published");
+  return {
+    itemType: "preprint",
+    title: title,
+    creators: authors,
+    abstractNote: summary ? summary.textContent.replace(/\s+/g, " ").trim() : "",
+    repository: "arXiv",
+    archiveID: "arXiv:" + arxivId,
+    date: published ? published.textContent.slice(0, 10) : "",
+    DOI: doi,
+    url: "https://arxiv.org/abs/" + arxivId,
+  };
+}
+
+async function fetchCrossrefMetadata(doi) {
+  var resp = await fetch("https://api.crossref.org/works/" + encodeURIComponent(doi));
+  if (resp.status === 404) throw new Error("DOI " + doi + " not found on Crossref");
+  if (!resp.ok) throw new Error("Crossref API returned HTTP " + resp.status);
+  var message = (await resp.json()).message;
+  var title = (message.title && message.title[0]) ? stripJats(message.title[0]) : "";
+  if (!title) throw new Error("No title found for DOI " + doi);
+  var creators = (message.author || []).map(function (a) {
+    if (a.given || a.family) {
+      return { creatorType: "author", firstName: a.given || "", lastName: a.family || "" };
+    }
+    return splitName(a.name || "");
+  });
+  var dateParts = (((message.issued || {})["date-parts"] || [])[0]) || [];
+  var date = dateParts
+    .map(function (p, i) { return i === 0 ? String(p) : String(p).padStart(2, "0"); })
+    .join("-");
+  var repository = ((message.institution || [])[0] || {}).name || "";
+  var url = ((message.resource || {}).primary || {}).URL || "https://doi.org/" + doi;
+  return {
+    itemType: "preprint",
+    title: title,
+    creators: creators,
+    abstractNote: stripJats(message.abstract),
+    repository: repository,
+    archiveID: "",
+    date: date,
+    DOI: doi,
+    url: url,
+  };
+}
+
+function fetchMetadata(doi) {
+  return ARXIV_DOI_PREFIX.test(doi) ? fetchArxivMetadata(doi) : fetchCrossrefMetadata(doi);
+}
+
+async function addToZotero(item, uid, apiKey) {
+  var resp = await fetch("https://api.zotero.org/users/" + encodeURIComponent(uid) + "/items", {
+    method: "POST",
+    headers: {
+      "Content-Type": "application/json",
+      "Zotero-API-Key": apiKey,
+    },
+    body: JSON.stringify([item]),
+  });
+  if (resp.status === 403) {
+    throw new Error("Zotero rejected the API key (HTTP 403). Check that the key is valid and has write access, and that the user ID is correct.");
+  }
+  if (!resp.ok) throw new Error("Zotero API returned HTTP " + resp.status);
+  var result = await resp.json();
+  var failed = result.failed || {};
+  var failedKeys = Object.keys(failed);
+  if (failedKeys.length > 0) {
+    throw new Error("Zotero rejected the item: " + (failed[failedKeys[0]].message || "unknown error"));
+  }
+}
+
+function showSetup() {
+  document.getElementById("setup").style.display = "block";
+  document.getElementById("main").style.display = "none";
+  document.getElementById("uid").value = localStorage.getItem(UID_KEY) || "";
+  document.getElementById("key").value = localStorage.getItem(API_KEY) || "";
+}
+
+function showMain() {
+  document.getElementById("setup").style.display = "none";
+  document.getElementById("main").style.display = "block";
+}
+
+async function handleAdd(doi) {
+  var addButton = document.getElementById("add");
+  addButton.disabled = true;
+  try {
+    setStatus("info", "Fetching paper metadata…");
+    var item = await fetchMetadata(doi);
+    document.getElementById("paper-title").textContent = item.title;
+    setStatus("info", "Saving to Zotero…");
+    await addToZotero(item, localStorage.getItem(UID_KEY), localStorage.getItem(API_KEY));
+    setStatus("success", "Added “" + escapeHtml(item.title) + "” to your Zotero library. " +
+      'It will appear in Zotero desktop on the next sync, or view it in the <a href="https://www.zotero.org/mylibrary" target="_blank" rel="noopener">web library</a>.');
+  } catch (err) {
+    setStatus("error", escapeHtml(err.message || String(err)));
+    addButton.disabled = false;
+  }
+}
+
+function init() {
+  var doi = getDoi();
+  document.getElementById("doi-display").textContent = doi ? "DOI: " + doi : "";
+  if (!doi) {
+    setStatus("error", "No valid DOI in the link. This page is meant to be opened from the “Add to Zotero” button in a zotero-arxiv-daily email.");
+    return;
+  }
+  var hasCreds = localStorage.getItem(UID_KEY) && localStorage.getItem(API_KEY);
+  if (hasCreds) { showMain(); } else { showSetup(); }
+
+  document.getElementById("save-creds").addEventListener("click", function () {
+    var uid = document.getElementById("uid").value.trim();
+    var key = document.getElementById("key").value.trim();
+    if (!/^\d+$/.test(uid)) { setStatus("error", "The Zotero user ID must be a number."); return; }
+    if (!key) { setStatus("error", "The API key is empty."); return; }
+    localStorage.setItem(UID_KEY, uid);
+    localStorage.setItem(API_KEY, key);
+    setStatus("info", "Credentials saved in this browser.");
+    showMain();
+  });
+  document.getElementById("change-creds").addEventListener("click", showSetup);
+  document.getElementById("add").addEventListener("click", function () { handleAdd(doi); });
+}
+
+init();
+</script>
+</body>
+</html>
