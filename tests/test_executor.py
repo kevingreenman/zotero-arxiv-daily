@@ -209,6 +209,73 @@ def test_run_end_to_end(config, monkeypatch):
     assert "text/html" in email_body
 
 
+def _run_with_failing_llm(config, monkeypatch, failing_titles):
+    """Run the pipeline with chat completions raising for the given paper titles."""
+    import smtplib
+
+    from omegaconf import open_dict
+
+    from tests.canned_responses import (
+        make_sample_paper,
+        make_stub_openai_client,
+        make_stub_smtp,
+        make_stub_zotero_client,
+    )
+
+    with open_dict(config):
+        config.executor.source = ["arxiv"]
+        config.executor.reranker = "api"
+        config.executor.send_empty = False
+
+    monkeypatch.setattr("zotero_arxiv_daily.executor.zotero.Zotero", lambda *a, **kw: make_stub_zotero_client())
+
+    stub_client = make_stub_openai_client()
+    working_create = stub_client.chat.completions.create
+
+    def create(**kwargs):
+        prompt = " ".join(str(m.get("content", "")) for m in kwargs.get("messages", []))
+        if any(title in prompt for title in failing_titles):
+            raise RuntimeError("The model `retired-model` has been deprecated")
+        return working_create(**kwargs)
+
+    stub_client.chat.completions.create = create
+    monkeypatch.setattr("zotero_arxiv_daily.executor.OpenAI", lambda **kw: stub_client)
+    monkeypatch.setattr("zotero_arxiv_daily.reranker.api.OpenAI", lambda **kw: stub_client)
+
+    retrieved = [
+        make_sample_paper(title="LLM Paper 1", score=None),
+        make_sample_paper(title="LLM Paper 2", score=None),
+    ]
+
+    import zotero_arxiv_daily.retriever.arxiv_retriever  # noqa: F401
+    from zotero_arxiv_daily.retriever.base import registered_retrievers
+
+    monkeypatch.setattr(registered_retrievers["arxiv"], "retrieve_papers", lambda self: retrieved)
+
+    sent = []
+    monkeypatch.setattr(smtplib, "SMTP", make_stub_smtp(sent))
+    monkeypatch.setattr("zotero_arxiv_daily.retriever.base.sleep", lambda _: None)
+
+    return Executor(config), sent
+
+
+def test_run_fails_after_sending_when_all_tldr_requests_fail(config, monkeypatch):
+    executor, sent = _run_with_failing_llm(config, monkeypatch, ["LLM Paper 1", "LLM Paper 2"])
+
+    with pytest.raises(RuntimeError, match="retired-model"):
+        executor.run()
+
+    assert len(sent) == 1, "Email should still be sent before the run fails"
+
+
+def test_run_succeeds_when_only_some_tldr_requests_fail(config, monkeypatch):
+    executor, sent = _run_with_failing_llm(config, monkeypatch, ["LLM Paper 1"])
+
+    executor.run()
+
+    assert len(sent) == 1
+
+
 def test_run_no_papers_send_empty_false(config, monkeypatch):
     """When no papers are found and send_empty=false, no email is sent."""
     import smtplib

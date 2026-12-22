@@ -126,3 +126,14 @@ class Executor:
         )
         send_email(self.config, email_content)
         logger.info("Email sent successfully")
+        # Paper.generate_tldr falls back to the abstract when the LLM request
+        # raises, so a broken LLM setup (retired model, bad key, no quota) would
+        # otherwise go unnoticed. The email is already sent at this point; fail
+        # the run so the problem is visible.
+        failed = [p for p in reranked_papers if p.tldr_error]
+        if failed and len(failed) == len(reranked_papers):
+            raise RuntimeError(
+                f"All {len(failed)} LLM requests for TLDRs failed, so the email was sent "
+                f"with abstracts in place of TLDRs. Check llm.api and "
+                f"llm.generation_kwargs.model in your config. Last error: {failed[-1].tldr_error}"
+            )
