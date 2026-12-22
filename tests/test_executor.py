@@ -208,6 +208,16 @@ def test_run_end_to_end(config, monkeypatch):
     _, _, email_body = sent[0]
     assert "text/html" in email_body
 
+    # The papers.json attachment lists the same papers.
+    import email
+    import json
+
+    attachment = email.message_from_string(email_body).get_payload()[1]
+    assert attachment.get_filename() == "papers.json"
+    payload = json.loads(attachment.get_payload(decode=True).decode("utf-8"))
+    assert sorted(p["title"] for p in payload["papers"]) == ["E2E Paper 1", "E2E Paper 2"]
+    assert all(p["tldr"] for p in payload["papers"])
+
 
 def _run_with_failing_llm(config, monkeypatch, failing_titles):
     """Run the pipeline with chat completions raising for the given paper titles."""

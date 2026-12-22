@@ -5,6 +5,8 @@ import math
 import smtplib
 from collections import Counter
 from email.header import Header
+from email.mime.application import MIMEApplication
+from email.mime.multipart import MIMEMultipart
 from email.mime.text import MIMEText
 from email.utils import parseaddr, formataddr
 from loguru import logger
@@ -139,7 +141,8 @@ def glob_match(path:str, pattern:str) -> bool:
     re_pattern = glob.translate(pattern,recursive=True)
     return re.match(re_pattern, path) is not None
 
-def send_email(config:DictConfig, html:str):
+def send_email(config:DictConfig, html:str, papers_json:str=None):
+    """Send the HTML email. If papers_json is given, attach it as papers.json."""
     sender = config.email.sender
     receiver = config.email.receiver
     password = config.email.sender_password
@@ -149,7 +152,14 @@ def send_email(config:DictConfig, html:str):
         name, addr = parseaddr(s)
         return formataddr((Header(name, 'utf-8').encode(), addr))
 
-    msg = MIMEText(html, 'html', 'utf-8')
+    if papers_json is None:
+        msg = MIMEText(html, 'html', 'utf-8')
+    else:
+        msg = MIMEMultipart('mixed')
+        msg.attach(MIMEText(html, 'html', 'utf-8'))
+        attachment = MIMEApplication(papers_json.encode('utf-8'), 'json')
+        attachment.add_header('Content-Disposition', 'attachment', filename='papers.json')
+        msg.attach(attachment)
     msg['From'] = _format_addr('Github Action <%s>' % sender)
     msg['To'] = _format_addr('You <%s>' % receiver)
     today = datetime.datetime.now().strftime('%Y/%m/%d')

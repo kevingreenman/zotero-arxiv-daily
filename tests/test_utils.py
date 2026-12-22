@@ -133,6 +133,34 @@ def test_send_email_starttls_success(config, monkeypatch):
     assert "text/html" in body
 
 
+def test_send_email_attaches_papers_json(config, monkeypatch):
+    import email
+    import json
+
+    sent = []
+    monkeypatch.setattr(smtplib, "SMTP", make_stub_smtp(sent))
+    papers_json = json.dumps({"schema_version": 1, "papers": [{"title": "Tïtle"}]}, ensure_ascii=False)
+    send_email(config, "<html>hello</html>", papers_json)
+
+    message = email.message_from_string(sent[0][2])
+    assert message.is_multipart()
+    html_part, attachment = message.get_payload()
+    assert html_part.get_content_type() == "text/html"
+    assert "hello" in html_part.get_payload(decode=True).decode("utf-8")
+    assert attachment.get_content_type() == "application/json"
+    assert attachment.get_filename() == "papers.json"
+    assert json.loads(attachment.get_payload(decode=True).decode("utf-8")) == json.loads(papers_json)
+
+
+def test_send_email_without_papers_json_is_not_multipart(config, monkeypatch):
+    import email
+
+    sent = []
+    monkeypatch.setattr(smtplib, "SMTP", make_stub_smtp(sent))
+    send_email(config, "<html>hello</html>")
+    assert not email.message_from_string(sent[0][2]).is_multipart()
+
+
 def test_send_email_falls_back_to_ssl(config, monkeypatch):
     sent = []
     call_count = {"smtp": 0}

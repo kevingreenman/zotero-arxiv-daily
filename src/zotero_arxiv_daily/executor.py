@@ -7,7 +7,7 @@ from .protocol import CorpusPaper
 import random
 from datetime import datetime
 from .reranker import get_reranker_cls
-from .construct_email import render_email
+from .construct_email import render_email, render_papers_json
 from .utils import send_email
 from openai import OpenAI
 from tqdm import tqdm
@@ -124,7 +124,10 @@ class Executor:
             self.config.email.get('add_to_zotero_page_url'),
             self.config.email.get('max_authors', 15),
         )
-        send_email(self.config, email_content)
+        papers_json = None
+        if self.config.email.get('attach_papers_json', True):
+            papers_json = render_papers_json(reranked_papers)
+        send_email(self.config, email_content, papers_json)
         logger.info("Email sent successfully")
         # Paper.generate_tldr falls back to the abstract when the LLM request
         # raises, so a broken LLM setup (retired model, bad key, no quota) would

@@ -1,6 +1,10 @@
 """Tests for zotero_arxiv_daily.construct_email: render_email, get_stars, get_block_html."""
 
-from zotero_arxiv_daily.construct_email import render_email, get_stars, get_block_html, get_empty_html, format_authors
+import json
+
+import numpy as np
+
+from zotero_arxiv_daily.construct_email import render_papers_json, render_email, get_stars, get_block_html, get_empty_html, format_authors
 from tests.canned_responses import make_sample_paper
 
 
@@ -110,3 +114,38 @@ def test_add_to_zotero_button_absent_without_doi():
     paper = make_sample_paper(score=7.0, tldr="ok", doi=None)
     html = render_email([paper], add_to_zotero_page_url="https://example.github.io/add-to-zotero.html")
     assert "Add to Zotero" not in html
+
+
+def test_render_papers_json():
+    papers = [
+        make_sample_paper(title="First", score=np.float64(7.5), tldr="A great paper.", affiliations=["MIT"], doi="10.1000/xyz"),
+        make_sample_paper(title="Second", score=None, tldr=None, affiliations=None),
+    ]
+    payload = json.loads(render_papers_json(papers))
+
+    assert payload["schema_version"] == 1
+    assert payload["generated_at"].endswith("Z")
+    assert [p["title"] for p in payload["papers"]] == ["First", "Second"]
+
+    first, second = payload["papers"]
+    assert set(first) == {"source", "title", "authors", "abstract", "url", "pdf_url", "doi", "tldr", "affiliations", "score"}
+    assert first["score"] == 7.5
+    assert first["tldr"] == "A great paper."
+    assert first["affiliations"] == ["MIT"]
+    assert first["doi"] == "10.1000/xyz"
+    assert first["authors"] == papers[0].authors
+    assert second["score"] is None
+    assert second["tldr"] is None
+    assert second["affiliations"] is None
+
+
+def test_render_papers_json_omits_tldr_when_llm_failed():
+    paper = make_sample_paper(score=1.0)
+    paper.tldr = paper.abstract
+    paper.tldr_error = "model not found"
+    payload = json.loads(render_papers_json([paper]))
+    assert payload["papers"][0]["tldr"] is None
+
+
+def test_render_papers_json_empty_list():
+    assert json.loads(render_papers_json([]))["papers"] == []

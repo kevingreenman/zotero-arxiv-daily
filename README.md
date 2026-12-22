@@ -37,6 +37,7 @@
 - Affiliations of the paper are resolved and presented.
 - Links of PDF and code implementation (if any) presented in the e-mail.
 - Optional one-click "Add to Zotero" button for each paper in the e-mail.
+- A `papers.json` attachment with the paper list in machine-readable form.
 - List of papers sorted by relevance with your recent research interest.
 - Fast deployment via fork this repo and set environment variables in the Github Action Page.
 - Support LLM API for generating TL;DR of papers.
@@ -184,6 +185,9 @@ Supported by [uv](https://github.com/astral-sh/uv), this workflow can easily run
 cd zotero-arxiv-daily
 uv run main.py
 ```
+
+### Machine-readable paper list
+Each email carries a `papers.json` attachment that lists the same papers as the email body, in the same order, so that another program can read the email without parsing its HTML. Each paper has `source`, `title`, `authors`, `abstract`, `url`, `pdf_url`, `doi`, `tldr`, `affiliations`, and `score`. `tldr` is `null` when the LLM request for it failed. To send emails without the attachment, set `attach_papers_json: false` under `email` in `config/custom.yaml`.
 
 ### "Add to Zotero" button (optional)
 Each paper in the email can carry an **Add to Zotero** button next to the **PDF** button, which saves the paper into your Zotero library with one click. Emails are static HTML, so the button opens a small helper page ([docs/add-to-zotero.html](docs/add-to-zotero.html)) that fetches the paper's metadata (from the arXiv API or Crossref) and posts it to the Zotero Web API directly from your browser.

@@ -1,4 +1,6 @@
 from .protocol import Paper
+import datetime
+import json
 import math
 from urllib.parse import quote
 
@@ -143,3 +145,34 @@ def render_email(papers:list[Paper], add_to_zotero_page_url:str=None, max_author
 
     content = '<br>' + '</br><br>'.join(parts) + '</br>'
     return framework.replace('__CONTENT__', content)
+
+
+PAPERS_JSON_SCHEMA_VERSION = 1
+
+def render_papers_json(papers:list[Paper]) -> str:
+    """Serialize the papers of an email as JSON, for programs that read the email.
+
+    The attachment carries the same papers as the HTML body, in the same order.
+    """
+    payload = {
+        "schema_version": PAPERS_JSON_SCHEMA_VERSION,
+        "generated_at": datetime.datetime.now(datetime.timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"),
+        "papers": [
+            {
+                "source": p.source,
+                "title": p.title,
+                "authors": list(p.authors) if p.authors else [],
+                "abstract": p.abstract,
+                "url": p.url,
+                "pdf_url": p.pdf_url,
+                "doi": p.doi,
+                # generate_tldr stores the abstract in tldr when the LLM request
+                # fails. Report that case as a missing TLDR.
+                "tldr": None if p.tldr_error else p.tldr,
+                "affiliations": list(p.affiliations) if p.affiliations else None,
+                "score": float(p.score) if p.score is not None else None,
+            }
+            for p in papers
+        ],
+    }
+    return json.dumps(payload, ensure_ascii=False, indent=2)
