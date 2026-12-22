@@ -58,6 +58,66 @@ def test_tldr_truncates_long_prompt(llm_params):
     assert result is not None
 
 
+def _make_max_tokens_rejecting_client(calls):
+    """Chat client that rejects max_tokens the way newer OpenAI models do."""
+    from types import SimpleNamespace
+
+    import httpx
+    from openai import BadRequestError
+
+    def create(**kwargs):
+        calls.append(kwargs)
+        if "max_tokens" in kwargs:
+            message = "Unsupported parameter: 'max_tokens' is not supported with this model. Use 'max_completion_tokens' instead."
+            response = httpx.Response(400, request=httpx.Request("POST", "https://api.openai.com/v1/chat/completions"))
+            raise BadRequestError(message, response=response, body={"param": "max_tokens", "code": "unsupported_parameter"})
+        return SimpleNamespace(choices=[SimpleNamespace(message=SimpleNamespace(content="Summary"))])
+
+    return SimpleNamespace(chat=SimpleNamespace(completions=SimpleNamespace(create=create)))
+
+
+def test_chat_completion_retries_with_max_completion_tokens(llm_params, monkeypatch):
+    monkeypatch.setattr("zotero_arxiv_daily.protocol._models_requiring_max_completion_tokens", set())
+    calls = []
+    client = _make_max_tokens_rejecting_client(calls)
+
+    paper = make_sample_paper()
+    assert paper.generate_tldr(client, llm_params) == "Summary"
+    assert paper.tldr_error is None
+    assert len(calls) == 2
+    assert calls[1]["max_completion_tokens"] == 16384
+    assert "max_tokens" not in calls[1]
+
+    # The model is remembered, so later requests need no retry.
+    assert make_sample_paper().generate_tldr(client, llm_params) == "Summary"
+    assert len(calls) == 3
+    assert "max_tokens" not in calls[2]
+
+    # The caller's config is left untouched.
+    assert llm_params["generation_kwargs"] == {"model": "gpt-4o-mini", "max_tokens": 16384}
+
+
+def test_chat_completion_does_not_retry_other_bad_requests(llm_params, monkeypatch):
+    from types import SimpleNamespace
+
+    import httpx
+    from openai import BadRequestError
+
+    monkeypatch.setattr("zotero_arxiv_daily.protocol._models_requiring_max_completion_tokens", set())
+    calls = []
+
+    def create(**kwargs):
+        calls.append(kwargs)
+        response = httpx.Response(400, request=httpx.Request("POST", "https://api.openai.com/v1/chat/completions"))
+        raise BadRequestError("Invalid value for 'temperature'", response=response, body=None)
+
+    client = SimpleNamespace(chat=SimpleNamespace(completions=SimpleNamespace(create=create)))
+    paper = make_sample_paper()
+    assert paper.generate_tldr(client, llm_params) == paper.abstract
+    assert "temperature" in paper.tldr_error
+    assert len(calls) == 1
+
+
 def test_response_mode_maps_max_tokens(llm_params):
     from types import SimpleNamespace
 

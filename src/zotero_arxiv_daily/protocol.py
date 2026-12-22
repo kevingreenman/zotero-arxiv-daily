@@ -3,10 +3,25 @@ from typing import Optional, TypeVar
 from datetime import datetime
 import re
 import tiktoken
-from openai import OpenAI
+from openai import BadRequestError, OpenAI
 from loguru import logger
 import json
 RawPaperItem = TypeVar('RawPaperItem')
+
+
+# Newer OpenAI models reject max_tokens on chat completions and require
+# max_completion_tokens, while older models and many OpenAI-compatible providers
+# only accept max_tokens. Models found to reject max_tokens are remembered here
+# so that only the first request to each needs a retry.
+_models_requiring_max_completion_tokens: set = set()
+
+
+def _use_max_completion_tokens(generation_kwargs: dict) -> dict:
+    generation_kwargs = dict(generation_kwargs)
+    max_tokens = generation_kwargs.pop("max_tokens", None)
+    if max_tokens is not None:
+        generation_kwargs.setdefault("max_completion_tokens", max_tokens)
+    return generation_kwargs
 
 
 def _request_llm(openai_client: OpenAI, llm_params: dict, messages: list[dict]) -> str:
@@ -14,10 +29,23 @@ def _request_llm(openai_client: OpenAI, llm_params: dict, messages: list[dict]) 
     generation_kwargs = dict(llm_params.get("generation_kwargs", {}))
 
     if api_mode == "chat_completion":
-        response = openai_client.chat.completions.create(
-            messages=messages,
-            **generation_kwargs,
-        )
+        model = generation_kwargs.get("model")
+        if model in _models_requiring_max_completion_tokens:
+            generation_kwargs = _use_max_completion_tokens(generation_kwargs)
+        try:
+            response = openai_client.chat.completions.create(
+                messages=messages,
+                **generation_kwargs,
+            )
+        except BadRequestError as e:
+            if "max_tokens" not in generation_kwargs or "max_completion_tokens" not in str(e):
+                raise
+            logger.info(f"Model {model} rejects max_tokens. Retrying with max_completion_tokens.")
+            _models_requiring_max_completion_tokens.add(model)
+            response = openai_client.chat.completions.create(
+                messages=messages,
+                **_use_max_completion_tokens(generation_kwargs),
+            )
         return response.choices[0].message.content
 
     if api_mode == "response":
